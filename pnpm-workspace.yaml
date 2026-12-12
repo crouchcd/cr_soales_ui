@@ -1,5 +1,6 @@
 packages:
   - .
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver
+# pnpm 11 fails installs on unreviewed build scripts; neither package needs its script (sharp ships prebuilt binaries).
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
