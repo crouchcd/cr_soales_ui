@@ -19,6 +19,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # SSH is closed to the internet; the runner reaches the server over Tailscale as tag:ci.
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.STAGING_SERVER_HOST }}
+
       - name: Ship this commit to staging
         env:
           SSH_KEY: ${{ secrets.STAGING_SERVER_DEPLOY_KEY }}
