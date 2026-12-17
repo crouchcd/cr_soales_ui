@@ -1,24 +1,26 @@
-name: Deploy to team server
+name: Deploy to prod
 
+# Prod (the team server) only changes when a v* release is published. The commit
+# should already have run on staging, which deploys every push to main.
 on:
-  push:
-    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-team-server-ui
+  group: deploy-prod-ui
   cancel-in-progress: false
 
 jobs:
   deploy:
-    # Forks also run this file when their main is synced; only deploy from the canonical repo.
-    if: github.repository == 'crouchcd/cr_soales_ui'
+    # Forks also run this file; only deploy from the canonical repo, and only v* tags.
+    if: github.repository == 'crouchcd/cr_soales_ui' && (github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
 
-      - name: Ship this commit to the server
+      - name: Ship this commit to prod
         env:
           SSH_KEY: ${{ secrets.TEAM_SERVER_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.TEAM_SERVER_KNOWN_HOSTS }}
@@ -29,5 +31,6 @@ jobs:
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          sha=$(git rev-parse HEAD)
           git archive --format=tar HEAD \
-            | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "deploy@$HOST" ui "$GITHUB_SHA"
+            | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "deploy@$HOST" ui "$sha"

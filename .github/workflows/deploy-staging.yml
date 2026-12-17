@@ -1,0 +1,35 @@
+name: Deploy to staging
+
+# Staging (the dev VM) deploys every push to main. Prod waits for a v* release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging-ui
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Forks also run this file when their main is synced; only deploy from the canonical repo.
+    if: github.repository == 'crouchcd/cr_soales_ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Ship this commit to staging
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SERVER_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SERVER_KNOWN_HOSTS }}
+          HOST: ${{ secrets.STAGING_SERVER_HOST }}
+        # The key is restricted server-side to running `soales-deploy ui <sha>`, which builds,
+        # restarts and health-checks, rolling back on failure.
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          sha=$(git rev-parse HEAD)
+          git archive --format=tar HEAD \
+            | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "deploy@$HOST" ui "$sha"
