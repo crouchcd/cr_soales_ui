@@ -447,7 +447,7 @@ const fmtExperimentTime = (iso: string) =>
  * typing a raw ID and never opening the dropdown still works via `value`.
  *
  * `fetchOptions` is pluggable so this same component/UX serves both the
- * unscoped admin gold-scoring picker (fetchGoldScoringExperiments) and the
+ * unscoped gold-scoring picker (fetchGoldScoringExperiments) and the
  * owner-scoped prompt-experimentation picker (fetchOwnerExperiments) --
  * specs/prompt_experiment_ui/spec.md: "clone the gold-standard report UI,
  * scoped to the caller's owner" -- without duplicating the search/debounce/

@@ -1,6 +1,6 @@
 import PapersTableManager from "@/components/papers-table-manager";
 
-export default function AdminPapersPage() {
+export default function PapersPage() {
   return (
     <PapersTableManager
       title="Papers"
