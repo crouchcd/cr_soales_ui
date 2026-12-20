@@ -4,10 +4,8 @@
 // bearer token rather than being open/unauthenticated.
 
 import type { GoldScoringExperimentSummary } from "@/lib/gold-scoring-api";
+import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"
-).replace(/\/+$/g, "");
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX ?? "/api/v1";
 
 const joinPath = (...parts: string[]) => {
@@ -88,7 +86,7 @@ async function authedFetch(
   token: string,
   init?: RequestInit,
 ): Promise<Response> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: { ...init?.headers, Authorization: `Bearer ${token}` },
   });
@@ -146,7 +144,7 @@ export async function* streamExperimentEvents(
   runId: string,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const response = await fetch(`${API_BASE_URL}${EXPERIMENT_PATH}/${runId}/stream`, {
+  const response = await apiFetch(`${API_BASE_URL}${EXPERIMENT_PATH}/${runId}/stream`, {
     headers: { Authorization: `Bearer ${token}` },
     signal,
   });
@@ -215,7 +213,7 @@ export const fetchOwnerExperiments = async (
   token: string,
   query?: string,
 ): Promise<GoldScoringExperimentSummary[]> => {
-  const url = new URL(`${API_BASE_URL}${EXPERIMENTS_LIST_PATH}`);
+  const url = apiUrl(`${API_BASE_URL}${EXPERIMENTS_LIST_PATH}`);
   if (query?.trim()) url.searchParams.set("q", query.trim());
 
   const response = await authedFetch(url.pathname + url.search, token, { method: "GET" });

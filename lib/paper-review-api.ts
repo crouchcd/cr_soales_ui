@@ -1,3 +1,5 @@
+import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
+
 export type PaperRow = Record<string, unknown>;
 const EDITABLE_KEYS = [
   "title",
@@ -9,9 +11,6 @@ const EDITABLE_KEYS = [
   "source_type",
 ] as const;
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"
-).replace(/\/+$/g, "");
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX ?? "/api/v1";
 
 const joinPath = (...parts: string[]) => {
@@ -36,12 +35,12 @@ const getWithQuery = async (
   path: string,
   query: Record<string, string | number>,
 ) => {
-  const url = new URL(buildUrl(path));
+  const url = apiUrl(buildUrl(path));
   Object.entries(query).forEach(([key, value]) => {
     url.searchParams.set(key, String(value));
   });
 
-  const response = await fetch(url.toString(), {
+  const response = await apiFetch(url.toString(), {
     method: "GET",
   });
 
@@ -64,7 +63,7 @@ const postForm = async (
     form.append(key, value instanceof Blob ? value : String(value));
   });
 
-  const response = await fetch(buildUrl(path), {
+  const response = await apiFetch(buildUrl(path), {
     method: "POST",
     body: form,
   });
@@ -84,12 +83,12 @@ const postJsonWithQuery = async (
   query: Record<string, string | number>,
   body: unknown,
 ) => {
-  const url = new URL(buildUrl(path));
+  const url = apiUrl(buildUrl(path));
   Object.entries(query).forEach(([key, value]) => {
     url.searchParams.set(key, String(value));
   });
 
-  const response = await fetch(url.toString(), {
+  const response = await apiFetch(url.toString(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -176,7 +175,7 @@ export const fetchJobs = async (
 };
 
 export const fetchJob = async (jobId: string) => {
-  const response = await fetch(buildUrl(FETCH_JOB_PATH(jobId)), {
+  const response = await apiFetch(buildUrl(FETCH_JOB_PATH(jobId)), {
     method: "GET",
   });
   if (!response.ok) {
