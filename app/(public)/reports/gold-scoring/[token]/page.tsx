@@ -1,33 +1,18 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
-import GoldScoringReportView from "@/components/gold-scoring-report";
-
-// Unauthenticated by design (outside the /admin,/upload,/papers prefixes
-// proxy.ts gates) -- the unguessable token in the path is the only guard,
-// so a wrong token 404s rather than 403ing to avoid confirming the route
-// exists at all.
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-};
-
-export default async function SharedGoldScoringPage({
-  params,
+// Old share links carried a secret token in the path; send them to the admin
+// report page, keeping the query string (e.g. the selected experiment).
+export default async function LegacySharedReportPage({
+  searchParams,
 }: {
-  params: Promise<{ token: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { token } = await params;
-  const shareToken = process.env.GOLD_SCORING_SHARE_TOKEN;
-
-  if (!shareToken || token !== shareToken) {
-    notFound();
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+      query.append(key, v);
+    }
   }
-
-  return (
-    <main className="soales-page min-h-dvh p-6 md:p-16">
-      <div className="mx-auto w-full max-w-[1440px]">
-        <GoldScoringReportView syncUrl />
-      </div>
-    </main>
-  );
+  const qs = query.toString();
+  redirect(qs ? `/admin/gold-scoring?${qs}` : "/admin/gold-scoring");
 }

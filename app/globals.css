@@ -321,6 +321,19 @@
     width: 12rem;
   }
 
+  .soales-rail-offset {
+    margin-left: 12rem;
+    width: calc(100% - 12rem);
+    transition:
+      margin-left 180ms ease,
+      width 180ms ease;
+  }
+
+  html[data-rail-collapsed="true"] .soales-rail-offset {
+    margin-left: 4rem;
+    width: calc(100% - 4rem);
+  }
+
   .soales-rail-link {
     position: relative;
     display: flex;
