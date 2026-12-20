@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Old share links carried a secret token in the path; send them to the plain
+// Old share links carried a secret token in the path; send them to the admin
 // report page, keeping the query string (e.g. the selected experiment).
 export default async function LegacySharedReportPage({
   searchParams,
@@ -14,5 +14,5 @@ export default async function LegacySharedReportPage({
     }
   }
   const qs = query.toString();
-  redirect(qs ? `/reports/gold-scoring?${qs}` : "/reports/gold-scoring");
+  redirect(qs ? `/admin/gold-scoring?${qs}` : "/admin/gold-scoring");
 }
