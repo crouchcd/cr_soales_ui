@@ -1,6 +1,5 @@
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"
-).replace(/\/+$/g, "");
+import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
+
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX ?? "/api/v1";
 
 const joinPath = (...parts: string[]) => {
@@ -89,10 +88,10 @@ export type GoldScoringExperimentSummary = {
 export const fetchGoldScoringExperiments = async (
   query?: string,
 ): Promise<GoldScoringExperimentSummary[]> => {
-  const url = new URL(`${API_BASE_URL}${EXPERIMENTS_PATH}`);
+  const url = apiUrl(`${API_BASE_URL}${EXPERIMENTS_PATH}`);
   if (query?.trim()) url.searchParams.set("q", query.trim());
 
-  const response = await fetch(url.toString(), { method: "GET" });
+  const response = await apiFetch(url.toString(), { method: "GET" });
   if (!response.ok) throw new Error(await response.text());
   return response.json() as Promise<GoldScoringExperimentSummary[]>;
 };
@@ -100,10 +99,10 @@ export const fetchGoldScoringExperiments = async (
 export const fetchGoldScoringReport = async (
   experimentId: string,
 ): Promise<GoldScoringReport> => {
-  const url = new URL(`${API_BASE_URL}${REPORT_PATH}`);
+  const url = apiUrl(`${API_BASE_URL}${REPORT_PATH}`);
   url.searchParams.set("experiment_id", experimentId);
 
-  const response = await fetch(url.toString(), { method: "GET" });
+  const response = await apiFetch(url.toString(), { method: "GET" });
   if (!response.ok) {
     const contentType = response.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
