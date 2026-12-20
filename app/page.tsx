@@ -31,8 +31,8 @@ export default function RootPage() {
             ))}
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/login" className="soales-button-primary px-4 py-2">
-              Login
+            <Link href="/admin" className="soales-button-primary px-4 py-2">
+              Dashboard
             </Link>
           </div>
         </div>
