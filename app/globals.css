@@ -375,6 +375,18 @@
     transform: translateX(0.25rem);
   }
 
+  /* A collapsed rail stays icon-only; it doesn't expand on hover. */
+  .soales-rail-collapsed,
+  .soales-rail-collapsed:hover {
+    width: 4rem;
+  }
+
+  .soales-rail-collapsed .soales-rail-label,
+  .soales-rail-collapsed:hover .soales-rail-label {
+    opacity: 0;
+    transform: none;
+  }
+
   .soales-rail-pinned .soales-rail-label {
     opacity: 1;
     transform: translateX(0.25rem);

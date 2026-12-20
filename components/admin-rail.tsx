@@ -44,7 +44,7 @@ export function AdminRail({ statusSlot }: { statusSlot: React.ReactNode }) {
   };
 
   return (
-    <aside className={`soales-rail group ${collapsed ? "" : "soales-rail-pinned"}`}>
+    <aside className={`soales-rail group ${collapsed ? "soales-rail-collapsed" : "soales-rail-pinned"}`}>
       <div className="mb-4 mt-2 flex min-w-[10.75rem] items-center gap-3 px-3">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1f2937]">
           <span className="material-symbols-outlined text-[#93c5fd]">
@@ -67,6 +67,7 @@ export function AdminRail({ statusSlot }: { statusSlot: React.ReactNode }) {
             <Link
               key={`${item.href}-${item.label}`}
               href={item.href}
+              title={collapsed ? item.label : undefined}
               className={`soales-rail-link ${
                 active ? "soales-rail-link-active" : ""
               }`}
@@ -88,8 +89,7 @@ export function AdminRail({ statusSlot }: { statusSlot: React.ReactNode }) {
       </nav>
 
       <div className="mt-auto flex flex-col gap-4">
-        {/* Fades out with the labels when collapsed, back on hover. */}
-        <div className="soales-rail-label">{statusSlot}</div>
+        {collapsed ? null : statusSlot}
         <button
           type="button"
           onClick={toggle}
