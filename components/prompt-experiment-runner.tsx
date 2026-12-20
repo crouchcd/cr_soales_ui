@@ -7,8 +7,9 @@ import {
   fetchDatasetItems,
   fetchExperimentStatus,
   fetchManifestPreview,
+  fetchOwner,
   fetchOwnerExperiments,
-  InvalidTokenError,
+  NoOwnerError,
   startPromptExperiment,
   streamExperimentEvents,
   type ExperimentStatus,
@@ -16,7 +17,6 @@ import {
   type PaperStatus,
 } from "@/lib/prompt-experiment-api";
 
-const TOKEN_STORAGE_KEY = "soales.promptExperiment.token";
 const RUN_ID_STORAGE_KEY = "soales.promptExperiment.runId";
 // specs/experiment_progress_detail/spec.md §5: how long to wait before
 // re-opening the live stream after it closes without a terminal event
@@ -92,13 +92,7 @@ function PaperStatusList({ paperStatus }: { paperStatus: Record<string, PaperSta
 
 /** Read-only view of the manifest the next run will resolve, re-fetched on
  * demand so a just-saved Langfuse edit shows up without a page reload. */
-function ManifestPreviewPanel({
-  token,
-  onInvalidToken,
-}: {
-  token: string;
-  onInvalidToken: () => void;
-}) {
+function ManifestPreviewPanel({ onNoOwner }: { onNoOwner: (err: NoOwnerError) => void }) {
   const [preview, setPreview] = useState<ManifestPreview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -107,10 +101,10 @@ function ManifestPreviewPanel({
     setLoading(true);
     setError("");
     try {
-      setPreview(await fetchManifestPreview(token));
+      setPreview(await fetchManifestPreview());
     } catch (err) {
-      if (err instanceof InvalidTokenError) {
-        onInvalidToken();
+      if (err instanceof NoOwnerError) {
+        onNoOwner(err);
         return;
       }
       setPreview(null);
@@ -123,7 +117,7 @@ function ManifestPreviewPanel({
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, []);
 
   return (
     <details className="soales-panel p-3" open>
@@ -172,58 +166,14 @@ function ManifestPreviewPanel({
   );
 }
 
-/** Token entry: inline error on a 401, no redirect (spec §3). Once a
- * token is accepted the caller holds it for the tab (sessionStorage).
- * `initialError` seeds the message when we land back here because a
- * *previously* cached token turned out to be invalid (revoked, DB
- * swapped, etc.) -- distinct from a bad token typed in fresh. */
-function TokenGate({
-  onReady,
-  initialError,
-}: {
-  onReady: (token: string) => void;
-  initialError?: string;
-}) {
-  const [value, setValue] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState(initialError ?? "");
-
-  const onSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    setError("");
-    setChecking(true);
-    try {
-      // fetchDatasetItems doubles as a token check -- any 401 surfaces here.
-      await fetchDatasetItems(trimmed);
-      onReady(trimmed);
-    } catch (err) {
-      setError(err instanceof InvalidTokenError ? "Invalid token." : "Could not verify token.");
-    } finally {
-      setChecking(false);
-    }
-  };
-
+/** Shown when the caller's login has no experiment owner (or the owner
+ * lookup failed). Owners are mapped from login emails by an admin. */
+function NoOwnerNotice({ message }: { message: string }) {
   return (
-    <form onSubmit={onSubmit} className="grid max-w-md gap-3">
-      <label className="grid gap-1 text-sm">
-        <span className="soales-mono text-[10px] uppercase text-[#ccc3d8]">Owner token</span>
-        <input
-          type="password"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          placeholder="Your prompt-experiment API token"
-          className="soales-input"
-          disabled={checking}
-          autoFocus
-        />
-      </label>
-      {error ? <p className="text-sm text-[#ffb4ab]">{error}</p> : null}
-      <button type="submit" className="soales-button-primary w-fit" disabled={checking || !value.trim()}>
-        {checking ? "Checking…" : "Continue"}
-      </button>
-    </form>
+    <div className="soales-panel grid max-w-xl gap-2 p-4 text-sm text-[#ccc3d8]">
+      <p className="text-[#ffb4ab]">{message}</p>
+      <p>Reports still work. To run experiments, ask Cameron to add your login email as an owner.</p>
+    </div>
   );
 }
 
@@ -278,45 +228,48 @@ function PaperPicker({
 }
 
 export default function PromptExperimentRunner() {
-  const [token, setToken] = useState<string | null>(null);
+  const [owner, setOwner] = useState<string | null>(null);
+  const [ownerError, setOwnerError] = useState("");
   const [paperIds, setPaperIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [runName, setRunName] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [status, setStatus] = useState<ExperimentStatus | null>(null);
   const [error, setError] = useState("");
-  const [tokenError, setTokenError] = useState("");
   const [starting, setStarting] = useState(false);
-  // Cloned from the gold-scoring report UI's own picker, scoped to this
-  // token's owner (specs/prompt_experiment_ui/spec.md) -- browsing a past
+  // Cloned from the gold-scoring report UI's own picker, scoped to the
+  // caller's owner (specs/prompt_experiment_ui/spec.md) -- browsing a past
   // experiment is independent of the current run/idle state below it.
   const [pickerValue, setPickerValue] = useState("");
   const [viewedExperimentId, setViewedExperimentId] = useState<string | null>(null);
 
-  // Reconnect to a persisted token/run on mount or refresh (FR9) --
-  // sessionStorage only, never the URL (spec §3).
+  // Resolve the owner from the login, and reconnect to a persisted run on
+  // mount or refresh (FR9) -- sessionStorage only, never the URL (spec §3).
   useEffect(() => {
-    const storedToken = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (storedToken) setToken(storedToken);
+    fetchOwner()
+      .then(setOwner)
+      .catch((err) =>
+        setOwnerError(err instanceof Error ? err.message : "Could not look up your owner."),
+      );
     const storedRunId = window.sessionStorage.getItem(RUN_ID_STORAGE_KEY);
     if (storedRunId) setRunId(storedRunId);
   }, []);
 
   useEffect(() => {
-    if (!token) return;
-    fetchDatasetItems(token)
+    if (!owner) return;
+    fetchDatasetItems()
       .then((ids) => {
         setPaperIds(ids);
         setSelected(new Set(ids));
       })
       .catch((err) => {
-        if (err instanceof InvalidTokenError) {
-          onInvalidToken();
+        if (err instanceof NoOwnerError) {
+          onNoOwner(err);
           return;
         }
         setError("Could not load the paper list.");
       });
-  }, [token]);
+  }, [owner]);
 
   // One REST snapshot for the initial paint (also covers a refresh or
   // return visit to an already-finished run), then a live SSE stream for
@@ -326,7 +279,7 @@ export default function PromptExperimentRunner() {
   // early close (e.g. the reconnect-after-restart snapshot-and-close
   // case) while the run still looks like it's running.
   useEffect(() => {
-    if (!token || !runId) return;
+    if (!owner || !runId) return;
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const controller = new AbortController();
@@ -334,7 +287,7 @@ export default function PromptExperimentRunner() {
     const openStream = async () => {
       if (cancelled) return;
       try {
-        for await (const event of streamExperimentEvents(token, runId, controller.signal)) {
+        for await (const event of streamExperimentEvents(runId, controller.signal)) {
           if (cancelled) return;
           if (event.type === "paper") {
             setStatus((prev) =>
@@ -385,8 +338,8 @@ export default function PromptExperimentRunner() {
         if (!cancelled) retryTimer = setTimeout(openStream, STREAM_RETRY_DELAY_MS);
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof InvalidTokenError) {
-          onInvalidToken();
+        if (err instanceof NoOwnerError) {
+          onNoOwner(err);
           return;
         }
         retryTimer = setTimeout(openStream, STREAM_RETRY_DELAY_MS);
@@ -395,14 +348,14 @@ export default function PromptExperimentRunner() {
 
     (async () => {
       try {
-        const initial = await fetchExperimentStatus(token, runId);
+        const initial = await fetchExperimentStatus(runId);
         if (cancelled) return;
         setStatus(initial);
         if (initial.status === "running") openStream();
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof InvalidTokenError) {
-          onInvalidToken();
+        if (err instanceof NoOwnerError) {
+          onNoOwner(err);
           return;
         }
         setError(err instanceof Error ? err.message : "Could not fetch run status.");
@@ -414,53 +367,28 @@ export default function PromptExperimentRunner() {
       controller.abort();
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [token, runId]);
+  }, [owner, runId]);
 
-  const onTokenReady = (nextToken: string) => {
-    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
-    setToken(nextToken);
-    setTokenError("");
-  };
-
-  // A *cached* token can go bad after the fact (revoked, DB swapped) --
-  // every API call site below routes an InvalidTokenError here so the
-  // page falls back to TokenGate instead of getting stuck (empty picker,
-  // a stalled poll, no visible way to fix it).
-  const onInvalidToken = () => {
-    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  // The owner mapping can change while the page is open; any owner-scoped
+  // call that gets a 401/403 drops back to the notice.
+  const onNoOwner = (err: NoOwnerError) => {
     window.sessionStorage.removeItem(RUN_ID_STORAGE_KEY);
-    setToken(null);
+    setOwner(null);
+    setOwnerError(err.message);
     setRunId(null);
     setStatus(null);
     setPaperIds([]);
     setSelected(new Set());
     setError("");
-    setTokenError("Your token is no longer valid -- please re-enter it.");
-  };
-
-  // Same reset as onInvalidToken, minus the error framing -- a deliberate
-  // switch to a different owner's token, not a failure. There was
-  // previously no way to do this short of clearing sessionStorage by hand.
-  const onLogout = () => {
-    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    window.sessionStorage.removeItem(RUN_ID_STORAGE_KEY);
-    setToken(null);
-    setRunId(null);
-    setStatus(null);
-    setPaperIds([]);
-    setSelected(new Set());
-    setError("");
-    setTokenError("");
   };
 
   const onStart = async () => {
-    if (!token) return;
+    if (!owner) return;
     setError("");
     setStarting(true);
     try {
       const allSelected = selected.size === paperIds.length;
       const result = await startPromptExperiment(
-        token,
         allSelected ? undefined : Array.from(selected),
         runName,
       );
@@ -469,8 +397,8 @@ export default function PromptExperimentRunner() {
       setStatus(null);
       setRunName("");
     } catch (err) {
-      if (err instanceof InvalidTokenError) {
-        onInvalidToken();
+      if (err instanceof NoOwnerError) {
+        onNoOwner(err);
         return;
       }
       setError(err instanceof Error ? err.message : "Could not start the run.");
@@ -482,7 +410,7 @@ export default function PromptExperimentRunner() {
   // Named for what it does (forget the tracked run), not when it's used --
   // this is the one escape hatch out of "running"/stuck/succeeded/failed,
   // so every caller below reuses it rather than each inventing its own
-  // reset. Doesn't touch the token.
+  // reset. Doesn't touch the owner.
   const onClearRun = () => {
     window.sessionStorage.removeItem(RUN_ID_STORAGE_KEY);
     setRunId(null);
@@ -490,9 +418,10 @@ export default function PromptExperimentRunner() {
     setError("");
   };
 
-  if (!token) return <TokenGate onReady={onTokenReady} initialError={tokenError} />;
+  if (ownerError) return <NoOwnerNotice message={ownerError} />;
+  if (!owner) return <p className="text-sm text-[#9ca3af]">Checking your login…</p>;
 
-  const fetchOwnExperiments = (q?: string) => fetchOwnerExperiments(token, q);
+  const fetchOwnExperiments = (q?: string) => fetchOwnerExperiments(q);
   // A shown report brings its own picker; don't stack a second one above it.
   const showingReport =
     Boolean(viewedExperimentId) ||
@@ -588,7 +517,7 @@ export default function PromptExperimentRunner() {
             maxLength={200}
           />
         </label>
-        <ManifestPreviewPanel token={token} onInvalidToken={onInvalidToken} />
+        <ManifestPreviewPanel onNoOwner={onNoOwner} />
         <PaperPicker paperIds={paperIds} selected={selected} onChange={setSelected} disabled={starting} />
         {error ? <p className="text-sm text-[#ffb4ab]">{error}</p> : null}
         <button
@@ -622,13 +551,9 @@ export default function PromptExperimentRunner() {
             />
           </div>
         )}
-        <button
-          type="button"
-          className="soales-mono mt-1 shrink-0 text-xs text-[#9ca3af] underline-offset-2 hover:text-[#93c5fd] hover:underline"
-          onClick={onLogout}
-        >
-          Switch token
-        </button>
+        <span className="soales-mono mt-1 shrink-0 text-xs text-[#9ca3af]">
+          Running as <span className="text-[#dae2fd]">{owner}</span>
+        </span>
       </div>
       {body}
     </div>

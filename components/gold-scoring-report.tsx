@@ -450,7 +450,7 @@ const fmtExperimentTime = (iso: string) =>
  * unscoped admin gold-scoring picker (fetchGoldScoringExperiments) and the
  * owner-scoped prompt-experimentation picker (fetchOwnerExperiments) --
  * specs/prompt_experiment_ui/spec.md: "clone the gold-standard report UI,
- * scoped to this token's owner" -- without duplicating the search/debounce/
+ * scoped to the caller's owner" -- without duplicating the search/debounce/
  * click-outside/dropdown logic. */
 export function ExperimentPicker({
   value,
