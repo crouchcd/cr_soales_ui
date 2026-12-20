@@ -1,7 +1,6 @@
-// Owner-token authenticated prompt-experiment run lifecycle
-// (specs/prompt_experiment_ui/spec.md §4). Same typed-fetch shape as
-// lib/gold-scoring-api.ts, but every call here carries the caller's own
-// bearer token rather than being open/unauthenticated.
+// Owner-scoped prompt-experiment run lifecycle
+// (specs/prompt_experiment_ui/spec.md §4). The API resolves the owner from
+// the caller's Cloudflare Access login, so calls carry no credentials of their own.
 
 import type { GoldScoringExperimentSummary } from "@/lib/gold-scoring-api";
 import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
@@ -20,6 +19,7 @@ const EXPERIMENT_PATH = joinPath(API_PREFIX, "gold_extraction", "experiment");
 const EXPERIMENTS_LIST_PATH = joinPath(API_PREFIX, "gold_extraction", "experiments");
 const DATASET_ITEMS_PATH = joinPath(API_PREFIX, "gold_extraction", "dataset_items");
 const MANIFEST_PATH = joinPath(API_PREFIX, "gold_extraction", "manifest");
+const OWNER_PATH = joinPath(API_PREFIX, "gold_extraction", "owner");
 
 export type ExperimentRunStatus = "running" | "succeeded" | "failed";
 
@@ -71,39 +71,41 @@ export type StreamSnapshotEvent = {
 };
 export type StreamEvent = StreamPaperEvent | StreamTerminalEvent | StreamSnapshotEvent;
 
-/** Thrown on a 401 specifically, so the token-entry UI can distinguish
- * "bad token" from any other request failure (spec §3: inline error on
- * the token field, no redirect). */
-export class InvalidTokenError extends Error {
-  constructor() {
-    super("Invalid or expired token");
-    this.name = "InvalidTokenError";
+/** Thrown on a 401/403: the caller's login has no experiment owner. The
+ * message is the API's reason, e.g. which email isn't set up. */
+export class NoOwnerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NoOwnerError";
   }
 }
 
-async function authedFetch(
-  path: string,
-  token: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const response = await apiFetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: { ...init?.headers, Authorization: `Bearer ${token}` },
-  });
-  if (response.status === 401) throw new InvalidTokenError();
-  if (!response.ok) {
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      const body = await response.json();
-      throw new Error(body.detail ?? JSON.stringify(body));
-    }
-    throw new Error(await response.text());
+async function errorDetail(response: Response): Promise<string> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const body = await response.json();
+    return body.detail ?? JSON.stringify(body);
   }
+  return response.text();
+}
+
+async function ownerFetch(path: string, init?: RequestInit): Promise<Response> {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, init);
+  if (response.status === 401 || response.status === 403) {
+    throw new NoOwnerError(await errorDetail(response));
+  }
+  if (!response.ok) throw new Error(await errorDetail(response));
   return response;
 }
 
+/** The owner the caller's login acts as. */
+export const fetchOwner = async (): Promise<string> => {
+  const response = await ownerFetch(OWNER_PATH, { method: "GET" });
+  const body = (await response.json()) as { owner: string };
+  return body.owner;
+};
+
 export const startPromptExperiment = async (
-  token: string,
   paperIds?: string[],
   runName?: string,
 ): Promise<ExperimentStartResult> => {
@@ -111,7 +113,7 @@ export const startPromptExperiment = async (
   const body: { paper_ids?: string[]; run_name?: string } = {};
   if (paperIds) body.paper_ids = paperIds;
   if (runName?.trim()) body.run_name = runName.trim();
-  const response = await authedFetch(EXPERIMENT_PATH, token, {
+  const response = await ownerFetch(EXPERIMENT_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -120,10 +122,9 @@ export const startPromptExperiment = async (
 };
 
 export const fetchExperimentStatus = async (
-  token: string,
   runId: string,
 ): Promise<ExperimentStatus> => {
-  const response = await authedFetch(`${EXPERIMENT_PATH}/${runId}/status`, token, {
+  const response = await ownerFetch(`${EXPERIMENT_PATH}/${runId}/status`, {
     method: "GET",
   });
   return response.json() as Promise<ExperimentStatus>;
@@ -131,24 +132,21 @@ export const fetchExperimentStatus = async (
 
 /**
  * Live per-paper progress via SSE (specs/experiment_progress_detail/
- * spec.md §5) -- `fetch` + a manual frame parser, not `EventSource`:
- * native `EventSource` can't set an `Authorization` header, and this
- * app's UI/API run cross-origin in the deployment shapes that matter
- * (see spec §4's "SSE auth"), so this reuses the same header-based auth
- * every other call in this file already uses. No automatic reconnect the
+ * spec.md §5) -- `fetch` + a manual frame parser, not `EventSource`, so
+ * a 403 surfaces as NoOwnerError like every other call here. No automatic reconnect the
  * way `EventSource` provides one -- the caller (the component's effect)
  * re-opens the stream on error/early close while the run is still going.
  */
 export async function* streamExperimentEvents(
-  token: string,
   runId: string,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const response = await apiFetch(`${API_BASE_URL}${EXPERIMENT_PATH}/${runId}/stream`, {
-    headers: { Authorization: `Bearer ${token}` },
     signal,
   });
-  if (response.status === 401) throw new InvalidTokenError();
+  if (response.status === 401 || response.status === 403) {
+    throw new NoOwnerError(await errorDetail(response));
+  }
   if (!response.ok || !response.body) {
     throw new Error(`Could not open live progress stream (status ${response.status}).`);
   }
@@ -195,13 +193,13 @@ export type ManifestPreview = {
 
 /** The owner's `latest` manifest -- what the next run will use. A manifest
  * the run would reject comes back as an Error carrying the backend's reason. */
-export const fetchManifestPreview = async (token: string): Promise<ManifestPreview> => {
-  const response = await authedFetch(MANIFEST_PATH, token, { method: "GET" });
+export const fetchManifestPreview = async (): Promise<ManifestPreview> => {
+  const response = await ownerFetch(MANIFEST_PATH, { method: "GET" });
   return response.json() as Promise<ManifestPreview>;
 };
 
-export const fetchDatasetItems = async (token: string): Promise<string[]> => {
-  const response = await authedFetch(DATASET_ITEMS_PATH, token, { method: "GET" });
+export const fetchDatasetItems = async (): Promise<string[]> => {
+  const response = await ownerFetch(DATASET_ITEMS_PATH, { method: "GET" });
   const body = (await response.json()) as { paper_ids: string[] };
   return body.paper_ids;
 };
@@ -210,12 +208,11 @@ export const fetchDatasetItems = async (token: string): Promise<string[]> => {
  * fetchGoldScoringExperiments (same GoldScoringExperimentSummary type) so
  * the same ExperimentPicker component works with either fetcher. */
 export const fetchOwnerExperiments = async (
-  token: string,
   query?: string,
 ): Promise<GoldScoringExperimentSummary[]> => {
   const url = apiUrl(`${API_BASE_URL}${EXPERIMENTS_LIST_PATH}`);
   if (query?.trim()) url.searchParams.set("q", query.trim());
 
-  const response = await authedFetch(url.pathname + url.search, token, { method: "GET" });
+  const response = await ownerFetch(url.pathname + url.search, { method: "GET" });
   return response.json() as Promise<GoldScoringExperimentSummary[]>;
 };

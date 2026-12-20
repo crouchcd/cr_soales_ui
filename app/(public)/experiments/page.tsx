@@ -2,10 +2,7 @@ import type { Metadata } from "next";
 
 import PromptExperimentRunner from "@/components/prompt-experiment-runner";
 
-// Unauthenticated by design, like app/(public)/reports/gold-scoring/[token] --
-// this page is deliberately outside /admin's shared cookie gate (spec §3):
-// each researcher's own owner token is the credential, entered into the
-// page itself, never put in the URL.
+// Cloudflare Access gates this page; the API maps the login email to an owner.
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
@@ -20,7 +17,7 @@ export default function PromptExperimentPage() {
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-6 text-[#ccc3d8] md:text-base">
             Test your own extraction-prompt manifest against the gold-standard papers. Your
-            manifest is resolved automatically from your owner token -- nothing to upload.
+            manifest is resolved automatically from your login -- nothing to upload.
           </p>
         </header>
         <PromptExperimentRunner />
