@@ -86,7 +86,8 @@ async function errorDetail(response: Response): Promise<string> {
     const body = await response.json();
     return body.detail ?? JSON.stringify(body);
   }
-  return response.text();
+  // Non-JSON bodies are usually an HTML error page; don't show the markup.
+  return `Request failed (HTTP ${response.status}).`;
 }
 
 async function ownerFetch(path: string, init?: RequestInit): Promise<Response> {
