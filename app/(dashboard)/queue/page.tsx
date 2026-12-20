@@ -1,6 +1,6 @@
 import QueueTableManager from "@/components/queue-table-manager";
 
-export default function AdminQueuePage() {
+export default function QueuePage() {
   return (
     <QueueTableManager
       title="Queue"

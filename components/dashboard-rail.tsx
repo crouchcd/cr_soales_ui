@@ -5,13 +5,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
 const navItems = [
-  { href: "/admin", label: "Paper Upload", icon: "upload_file" },
-  { href: "/admin/papers", label: "Papers", icon: "dataset" },
-  { href: "/admin/queue", label: "Queue", icon: "queue" },
-  { href: "/admin/gold-scoring", label: "Gold Scoring", icon: "fact_check" },
+  { href: "/experiments", label: "Experiments", icon: "science" },
+  { href: "/gold-scoring", label: "Gold Scoring", icon: "fact_check" },
+  { href: "/upload", label: "Paper Upload", icon: "upload_file" },
+  { href: "/papers", label: "Papers", icon: "dataset" },
+  { href: "/queue", label: "Queue", icon: "queue" },
 ];
 
-const COLLAPSED_STORAGE_KEY = "soales.adminRail.collapsed";
+const COLLAPSED_STORAGE_KEY = "soales.dashboardRail.collapsed";
 const COLLAPSED_EVENT = "soales-rail-collapsed";
 
 const subscribeCollapsed = (onChange: () => void) => {
@@ -25,11 +26,10 @@ const subscribeCollapsed = (onChange: () => void) => {
 const readCollapsed = () => window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === "1";
 
 const isActivePath = (pathname: string, href: string) => {
-  if (href === "/admin") return pathname === "/admin";
   return pathname === href || pathname.startsWith(`${href}/`);
 };
 
-export function AdminRail({ statusSlot }: { statusSlot: React.ReactNode }) {
+export function DashboardRail({ statusSlot }: { statusSlot: React.ReactNode }) {
   const pathname = usePathname();
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
 
@@ -48,14 +48,14 @@ export function AdminRail({ statusSlot }: { statusSlot: React.ReactNode }) {
       <div className="mb-4 mt-2 flex min-w-[10.75rem] items-center gap-3 px-3">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1f2937]">
           <span className="material-symbols-outlined text-[#93c5fd]">
-            admin_panel_settings
+            dashboard
           </span>
         </div>
         <div className="soales-rail-label flex flex-col whitespace-nowrap">
           <span className="soales-subheading text-[18px] leading-tight text-[#e5e7eb]">
-            Admin Panel
+            SOALES
           </span>
-          <span className="soales-mono text-[10px] text-[#ccc3d8]">Admin</span>
+          <span className="soales-mono text-[10px] text-[#ccc3d8]">Dashboard</span>
         </div>
       </div>
 
