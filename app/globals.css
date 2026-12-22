@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 :root {
+  --font-body: "Inter Variable";
+  --font-display: "Hanken Grotesk Variable";
+  --font-mono: "JetBrains Mono Variable";
   --surface: #030712;
   --surface-lowest: #01040d;
   --surface-low: #070b16;
@@ -111,7 +114,7 @@
 
 @layer components {
   .material-symbols-outlined {
-    font-family: "Material Symbols Outlined";
+    font-family: "Material Symbols Outlined Variable";
     font-weight: normal;
     font-style: normal;
     font-size: 24px;
