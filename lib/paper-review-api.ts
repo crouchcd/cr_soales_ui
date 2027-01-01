@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
+import { API_BASE_URL, apiFetch, apiUrl, errorDetail } from "@/lib/api-client";
 
 export type PaperRow = Record<string, unknown>;
 const EDITABLE_KEYS = [
@@ -45,7 +45,7 @@ const getWithQuery = async (
   });
 
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await errorDetail(response));
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -69,7 +69,7 @@ const postForm = async (
   });
 
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await errorDetail(response));
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -97,7 +97,7 @@ const postJsonWithQuery = async (
   });
 
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await errorDetail(response));
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -179,7 +179,7 @@ export const fetchJob = async (jobId: string) => {
     method: "GET",
   });
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(await errorDetail(response));
   }
   return response.json() as Promise<JobRow>;
 };

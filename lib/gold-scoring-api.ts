@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
+import { API_BASE_URL, apiFetch, apiUrl, errorDetail } from "@/lib/api-client";
 
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX ?? "/api/v1";
 
@@ -92,7 +92,7 @@ export const fetchGoldScoringExperiments = async (
   if (query?.trim()) url.searchParams.set("q", query.trim());
 
   const response = await apiFetch(url.toString(), { method: "GET" });
-  if (!response.ok) throw new Error(await response.text());
+  if (!response.ok) throw new Error(await errorDetail(response));
   return response.json() as Promise<GoldScoringExperimentSummary[]>;
 };
 
@@ -103,14 +103,7 @@ export const fetchGoldScoringReport = async (
   url.searchParams.set("experiment_id", experimentId);
 
   const response = await apiFetch(url.toString(), { method: "GET" });
-  if (!response.ok) {
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      const body = await response.json();
-      throw new Error(body.detail ?? JSON.stringify(body));
-    }
-    throw new Error(await response.text());
-  }
+  if (!response.ok) throw new Error(await errorDetail(response));
 
   return response.json() as Promise<GoldScoringReport>;
 };
