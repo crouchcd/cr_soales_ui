@@ -3,7 +3,7 @@
 // the caller's Cloudflare Access login, so calls carry no credentials of their own.
 
 import type { GoldScoringExperimentSummary } from "@/lib/gold-scoring-api";
-import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api-client";
+import { API_BASE_URL, apiFetch, apiUrl, errorDetail } from "@/lib/api-client";
 
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX ?? "/api/v1";
 
@@ -78,16 +78,6 @@ export class NoOwnerError extends Error {
     super(message);
     this.name = "NoOwnerError";
   }
-}
-
-async function errorDetail(response: Response): Promise<string> {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    const body = await response.json();
-    return body.detail ?? JSON.stringify(body);
-  }
-  // Non-JSON bodies are usually an HTML error page; don't show the markup.
-  return `Request failed (HTTP ${response.status}).`;
 }
 
 async function ownerFetch(path: string, init?: RequestInit): Promise<Response> {

@@ -34,3 +34,15 @@ export const apiFetch = async (
   }
   return response;
 };
+
+/** A short, readable reason for a failed API response. */
+export const errorDetail = async (response: Response): Promise<string> => {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const body = await response.json();
+    return typeof body.detail === "string" ? body.detail : JSON.stringify(body);
+  }
+  // Non-JSON bodies are usually an HTML error page; don't show the markup.
+  const hint = response.status >= 500 ? " Try again in a minute." : "";
+  return `Request failed (HTTP ${response.status}).${hint}`;
+};
